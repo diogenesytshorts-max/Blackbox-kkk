@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import com.afollestad.materialdialogs.MaterialDialog
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.env.BEnvironment
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -86,12 +87,20 @@ object RemoteApkDownloader {
                     }
                 }
                 val result = BlackBoxCore.get().installPackageAsUser(outFile, 0)
+                var obbPathInfo = ""
+                if (result.success && !result.packageName.isNullOrBlank()) {
+                    val obbDir = BEnvironment.getExternalObbDir(result.packageName, 0)
+                    obbDir.mkdirs()
+                    BEnvironment.getExternalDataFilesDir(result.packageName, 0).mkdirs()
+                    BEnvironment.getExternalDataCacheDir(result.packageName, 0).mkdirs()
+                    obbPathInfo = "\n\nOBB folder:\n${obbDir.absolutePath}"
+                }
                 activity.runOnUiThread {
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         dialog.dismiss()
                         MaterialDialog(activity).show {
                             title(text = if (result.success) "Success" else "Install Failed")
-                            message(text = if (result.success) "APK install ho gaya! (${result.packageName})" else (result.msg ?: "Unknown error"))
+                            message(text = if (result.success) "APK install ho gaya! (${result.packageName})$obbPathInfo" else (result.msg ?: "Unknown error"))
                             positiveButton(text = "OK") { if (result.success) onInstalled() }
                             cancelable(false)
                         }
