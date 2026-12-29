@@ -589,7 +589,22 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[i] = null;
                 }
             }
-            return method.invoke(who, args);
+            if (args.length > 0 && args[args.length - 1] instanceof Integer) {
+                int targetUserId = (Integer) args[args.length - 1];
+                int hostUserId = android.os.Process.myUid() / 100000;
+                if (targetUserId != hostUserId) {
+                    args[args.length - 1] = hostUserId;
+                }
+            }
+            try {
+                return method.invoke(who, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                if (e.getCause() instanceof SecurityException &&
+                        String.valueOf(e.getCause().getMessage()).contains("INTERACT_ACROSS_USERS")) {
+                    return 0;
+                }
+                throw e.getCause() != null ? e.getCause() : e;
+            }
         }
 
         int getIntentIndex(Object[] args) {
