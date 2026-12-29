@@ -85,7 +85,7 @@ object RemoteApkDownloader {
                         dialog.message(text = "Virtual space (User 0) mein install ho raha hai...")
                     }
                 }
-                val result = BlackBoxCore.get().installPackageAsUser(outFile.absolutePath, 0)
+                val result = BlackBoxCore.get().installPackageAsUser(outFile, 0)
                 activity.runOnUiThread {
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         dialog.dismiss()
