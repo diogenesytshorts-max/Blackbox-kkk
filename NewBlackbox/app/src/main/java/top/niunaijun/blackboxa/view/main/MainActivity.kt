@@ -19,6 +19,7 @@ import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.util.AbiHelper
+import top.niunaijun.blackboxa.util.RemoteApkDownloader
 import top.niunaijun.blackboxa.util.Resolution
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
@@ -63,6 +64,9 @@ class MainActivity : LoadingActivity() {
             initViewPager()
             initFab()
             initToolbarSubTitle()
+            if (!AbiHelper.is64Bit()) {
+                RemoteApkDownloader.promptOnce(this) { recreate() }
+            }
 
             
             checkStoragePermission()
@@ -393,6 +397,9 @@ class MainActivity : LoadingActivity() {
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         try {
             menuInflater.inflate(R.menu.menu_main, menu)
+            if (!AbiHelper.is64Bit()) {
+                menu?.add(Menu.NONE, 9001, 0, "Download 32-bit APK")?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+            }
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error creating options menu: ${e.message}")
@@ -403,6 +410,7 @@ class MainActivity : LoadingActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         try {
             when (item.itemId) {
+                9001 -> { RemoteApkDownloader.start(this) { recreate() } }
                 R.id.main_git -> {
                     val intent =
                             Intent(
