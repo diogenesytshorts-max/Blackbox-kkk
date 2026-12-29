@@ -22,6 +22,7 @@ import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.FragmentAppsBinding
 import top.niunaijun.blackboxa.util.InjectionUtil
+import top.niunaijun.blackboxa.util.ObbHelper
 import top.niunaijun.blackboxa.util.ShortcutUtil
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.util.MemoryManager
@@ -356,7 +357,14 @@ class AppsFragment : Fragment() {
                                         stopApk(data)
                                     }
 
-                                    R.id.app_shortcut -> {
+                                    R.id.app_copy_obb -> {
+                                    val act = activity as? MainActivity ?: return@setOnMenuItemClickListener true
+                                    ObbHelper.copyObbForApp(act, data.packageName, userID) {
+                                        act.openObbFilePicker()
+                                    }
+                                }
+
+                                R.id.app_shortcut -> {
                                         ShortcutUtil.createShortcut(requireContext(), userID, data)
                                     }
                                 }

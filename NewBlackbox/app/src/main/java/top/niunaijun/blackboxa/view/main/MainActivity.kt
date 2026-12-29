@@ -396,6 +396,10 @@ class MainActivity : LoadingActivity() {
             }
 
     
+    fun openObbFilePicker() {
+        obbPickerResult.launch(ObbHelper.buildPickerIntent())
+    }
+
     private val obbPickerResult =
             registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                 try {
@@ -412,7 +416,6 @@ class MainActivity : LoadingActivity() {
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         try {
             menuInflater.inflate(R.menu.menu_main, menu)
-            menu?.add(Menu.NONE, 9002, 1, "Copy OBB to Virtual")?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
             if (!AbiHelper.is64Bit()) {
                 menu?.add(Menu.NONE, 9001, 0, "Download 32-bit APK")?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
             }
@@ -426,11 +429,6 @@ class MainActivity : LoadingActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         try {
             when (item.itemId) {
-                9002 -> {
-                    ObbHelper.showCopyObbDialog(this, currentUser) {
-                        obbPickerResult.launch(ObbHelper.buildPickerIntent())
-                    }
-                }
                 9001 -> { RemoteApkDownloader.start(this) { recreate() } }
                 R.id.main_git -> {
                     val intent =

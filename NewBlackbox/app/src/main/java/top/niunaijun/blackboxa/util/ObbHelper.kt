@@ -3,10 +3,11 @@ package top.niunaijun.blackboxa.util
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.OpenableColumns
+import android.provider.Settings
 import com.afollestad.materialdialogs.MaterialDialog
-import com.afollestad.materialdialogs.list.listItems
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.core.env.BEnvironment
 import java.io.File
@@ -25,68 +26,78 @@ object ObbHelper {
     @Volatile
     var pendingUserId: Int = 0
 
-    fun showCopyObbDialog(
-        activity: Activity,
-        userId: Int,
-        onNeedFilePicker: () -> Unit
-    ) {
-        val packages = try {
-            BlackBoxCore.get().getInstalledPackages(0, userId)
-        } catch (e: Exception) {
-            emptyList()
-        }
-
-        if (packages.isNullOrEmpty()) {
-            MaterialDialog(activity).show {
-                title(text = "No Apps Found")
-                message(text = "Pehle User $userId mein koi app install/clone karein, phir OBB copy karein.")
-                positiveButton(text = "OK")
-            }
-            return
-        }
-
-        val pm = activity.packageManager
-        val labels = packages.map { pkg ->
-            val appName = try {
-                pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
-            } catch (_: Exception) {
-                pkg.packageName
-            }
-            "$appName (${pkg.packageName})"
-        }
-
-        MaterialDialog(activity).show {
-            title(text = "Select App for OBB Copy")
-            listItems(items = labels) { _, index, _ ->
-                val pkgName = packages[index].packageName
-                tryAutoCopyOrPick(activity, pkgName, userId, onNeedFilePicker)
-            }
-            negativeButton(text = "Cancel")
-        }
-    }
-
-    private fun tryAutoCopyOrPick(
+    fun copyObbForApp(
         activity: Activity,
         pkgName: String,
         userId: Int,
         onNeedFilePicker: () -> Unit
     ) {
-        val realObbDir = File(
-            Environment.getExternalStorageDirectory(),
-            "Android/obb/$pkgName"
-        )
-        val obbFiles = try {
-            if (realObbDir.exists() && realObbDir.isDirectory) {
-                realObbDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
-                    ?.toList()
-                    ?: emptyList()
-            } else {
-                emptyList()
-            }
-        } catch (_: Exception) {
-            emptyList()
+        val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
         }
 
+        val candidateDirs = listOf(
+            File(Environment.getExternalStorageDirectory(), "Android/obb/$pkgName"),
+            File("/storage/emulated/0/Android/obb/$pkgName"),
+            File("/sdcard/Android/obb/$pkgName")
+        ).distinctBy { it.absolutePath }
+
+        val foundFiles = linkedMapOf<String, File>()
+        var anyDirExists = false
+        var anyDirReadable = false
+        var listReturnedNull = false
+
+        for (dir in candidateDirs) {
+            try {
+                if (dir.exists()) {
+                    anyDirExists = true
+                    if (dir.canRead()) anyDirReadable = true
+                    val listed = dir.listFiles()
+                    if (listed == null) {
+                        listReturnedNull = true
+                    } else {
+                        for (f in listed) {
+                            if (f.isFile && f.name.endsWith(".obb", ignoreCase = true) && f.length() > 0) {
+                                foundFiles[f.name] = f
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // Direct filename probe using installed virtual package versionCode (works even if listFiles() is blocked on some ROMs)
+        var probedName = ""
+        try {
+            val info = BlackBoxCore.getPackageManager().getPackageInfo(pkgName, 0)
+            val vCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info?.longVersionCode ?: 0L
+            } else {
+                @Suppress("DEPRECATION")
+                (info?.versionCode ?: 0).toLong()
+            }
+            if (vCode > 0) {
+                for (prefix in listOf("main", "patch")) {
+                    val fname = "$prefix.$vCode.$pkgName.obb"
+                    if (prefix == "main") probedName = fname
+                    for (dir in candidateDirs) {
+                        val f = File(dir, fname)
+                        try {
+                            if (f.exists() && f.canRead() && f.length() > 0) {
+                                foundFiles[f.name] = f
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val obbFiles = foundFiles.values.toList()
         if (obbFiles.isNotEmpty()) {
             val totalMb = obbFiles.sumOf { it.length() } / (1024.0 * 1024.0)
             val names = obbFiles.joinToString("\n") { "• ${it.name}" }
@@ -94,11 +105,11 @@ object ObbHelper {
                 title(text = "OBB Found!")
                 message(
                     text = String.format(
-                        "Phone ke Android/obb/%s mein %d file(s) mili (%.1f MB):\n\n%s\n\nCopy karein virtual space (User %d) mein?",
+                        "Android/obb/%s mein %d file(s) mili (%.1f MB):\n\n%s\n\nVirtual space (User %d) mein copy karein?",
                         pkgName, obbFiles.size, totalMb, names, userId
                     )
                 )
-                positiveButton(text = "Copy OBB") {
+                positiveButton(text = "Copy Now") {
                     copyFilesList(activity, pkgName, userId, obbFiles)
                 }
                 neutralButton(text = "Pick File") {
@@ -106,25 +117,44 @@ object ObbHelper {
                 }
                 negativeButton(text = "Cancel")
             }
-        } else {
-            MaterialDialog(activity).show {
-                title(text = "OBB Folder Restricted / Empty")
-                message(
-                    text = "Android ne /Android/obb/$pkgName ko direct read karne se roka ya wahan .obb file nahi mili.\n\nKya aap file picker se .obb file manually select karke copy karna chahte hain?"
-                )
-                positiveButton(text = "Pick .obb File") {
-                    launchPicker(pkgName, userId, onNeedFilePicker)
-                }
-                negativeButton(text = "Cancel")
+            return
+        }
+
+        val diag = buildString {
+            append("Auto-scan ko .obb file read karne ko nahi mili.\n\n")
+            append("• All Files Access: ").append(if (hasAllFiles) "ON" else "OFF").append("\n")
+            append("• Folder exists: ").append(if (anyDirExists) "YES" else "NO").append("\n")
+            append("• Folder readable: ").append(if (anyDirReadable) "YES" else "NO").append("\n")
+            append("• Android blocked listing: ").append(if (listReturnedNull) "YES" else "NO").append("\n")
+            if (probedName.isNotEmpty()) {
+                append("• Checked: ").append(probedName).append("\n")
             }
+            append("\nAndroid 13/14+ aksar direct /Android/obb/ read block kar deta hai. Neeche 'Pick .obb File' se seedha file select karein.")
+        }
+
+        MaterialDialog(activity).show {
+            title(text = "OBB Auto-Scan Status")
+            message(text = diag)
+            positiveButton(text = "Pick .obb File") {
+                launchPicker(pkgName, userId, onNeedFilePicker)
+            }
+            if (!hasAllFiles && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                neutralButton(text = "Allow Storage") {
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:${activity.packageName}")
+                        }
+                        activity.startActivity(intent)
+                    } catch (_: Exception) {
+                        activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+            }
+            negativeButton(text = "Cancel")
         }
     }
 
-    private fun launchPicker(
-        pkgName: String,
-        userId: Int,
-        onNeedFilePicker: () -> Unit
-    ) {
+    private fun launchPicker(pkgName: String, userId: Int, onNeedFilePicker: () -> Unit) {
         pendingPackageName = pkgName
         pendingUserId = userId
         onNeedFilePicker()
@@ -162,7 +192,7 @@ object ObbHelper {
         if (!displayName.endsWith(".obb", ignoreCase = true)) {
             MaterialDialog(activity).show {
                 title(text = "Not an OBB File")
-                message(text = "Selected file: $displayName\n\nSirf .obb extension wali file select karein.")
+                message(text = "Selected: $displayName\n\nSirf .obb file select karein.")
                 positiveButton(text = "OK")
             }
             return
@@ -174,27 +204,20 @@ object ObbHelper {
         }
     }
 
-    private fun copyFilesList(
-        activity: Activity,
-        pkgName: String,
-        userId: Int,
-        files: List<File>
-    ) {
+    private fun copyFilesList(activity: Activity, pkgName: String, userId: Int, files: List<File>) {
         val destDir = BEnvironment.getExternalObbDir(pkgName, userId)
         destDir.mkdirs()
         BEnvironment.getExternalDataFilesDir(pkgName, userId).mkdirs()
         BEnvironment.getExternalDataCacheDir(pkgName, userId).mkdirs()
-
         val totalBytes = files.sumOf { it.length() }
         if (destDir.usableSpace < totalBytes + 20_000_000L) {
             MaterialDialog(activity).show {
                 title(text = "Storage Full")
-                message(text = "Free space kam hai. Kam se kam ${(totalBytes / (1024 * 1024)) + 50} MB free chahiye.")
+                message(text = "Kam se kam ${(totalBytes / (1024 * 1024)) + 50} MB free space chahiye.")
                 positiveButton(text = "OK")
             }
             return
         }
-
         cancelled = false
         val dialog = MaterialDialog(activity).apply {
             title(text = "Copying OBB...")
@@ -203,7 +226,6 @@ object ObbHelper {
             negativeButton(text = "Cancel") { cancelled = true }
             show()
         }
-
         Thread {
             try {
                 var copiedAll = 0L
@@ -216,29 +238,20 @@ object ObbHelper {
                             val buf = ByteArray(64 * 1024)
                             var n: Int
                             while (input.read(buf).also { n = it } != -1) {
-                                if (cancelled) {
-                                    dst.delete()
-                                    throw Exception("Copy cancelled.")
-                                }
+                                if (cancelled) { dst.delete(); throw Exception("Copy cancelled.") }
                                 output.write(buf, 0, n)
                                 copiedAll += n
                                 val now = System.currentTimeMillis()
                                 if (now - lastUpdate > 250) {
                                     lastUpdate = now
                                     val msg = formatProgress(src.name, copiedAll, totalBytes)
-                                    activity.runOnUiThread {
-                                        if (!activity.isFinishing && !activity.isDestroyed) {
-                                            dialog.message(text = msg)
-                                        }
-                                    }
+                                    activity.runOnUiThread { if (!activity.isFinishing && !activity.isDestroyed) dialog.message(text = msg) }
                                 }
                             }
                         }
                     }
                 }
-                val summary = files.joinToString("\n") {
-                    String.format("• %s (%.1f MB)", it.name, it.length() / (1024.0 * 1024.0))
-                }
+                val summary = files.joinToString("\n") { String.format("• %s (%.1f MB)", it.name, it.length() / (1024.0 * 1024.0)) }
                 activity.runOnUiThread {
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         dialog.dismiss()
@@ -276,16 +289,14 @@ object ObbHelper {
         destDir.mkdirs()
         BEnvironment.getExternalDataFilesDir(pkgName, userId).mkdirs()
         BEnvironment.getExternalDataCacheDir(pkgName, userId).mkdirs()
-
         if (totalBytes > 0 && destDir.usableSpace < totalBytes + 20_000_000L) {
             MaterialDialog(activity).show {
                 title(text = "Storage Full")
-                message(text = "Free space kam hai. Kam se kam ${(totalBytes / (1024 * 1024)) + 50} MB free chahiye.")
+                message(text = "Kam se kam ${(totalBytes / (1024 * 1024)) + 50} MB free space chahiye.")
                 positiveButton(text = "OK")
             }
             return
         }
-
         cancelled = false
         val dialog = MaterialDialog(activity).apply {
             title(text = "Copying OBB...")
@@ -294,7 +305,6 @@ object ObbHelper {
             negativeButton(text = "Cancel") { cancelled = true }
             show()
         }
-
         Thread {
             val dst = File(destDir, fileName)
             try {
@@ -306,21 +316,14 @@ object ObbHelper {
                         val buf = ByteArray(64 * 1024)
                         var n: Int
                         while (input.read(buf).also { n = it } != -1) {
-                            if (cancelled) {
-                                dst.delete()
-                                throw Exception("Copy cancelled.")
-                            }
+                            if (cancelled) { dst.delete(); throw Exception("Copy cancelled.") }
                             output.write(buf, 0, n)
                             copied += n
                             val now = System.currentTimeMillis()
                             if (now - lastUpdate > 250) {
                                 lastUpdate = now
                                 val msg = formatProgress(fileName, copied, totalBytes)
-                                activity.runOnUiThread {
-                                    if (!activity.isFinishing && !activity.isDestroyed) {
-                                        dialog.message(text = msg)
-                                    }
-                                }
+                                activity.runOnUiThread { if (!activity.isFinishing && !activity.isDestroyed) dialog.message(text = msg) }
                             }
                         }
                     }
@@ -355,9 +358,7 @@ object ObbHelper {
     private fun formatProgress(name: String, done: Long, total: Long): String {
         val mbDone = done / (1024.0 * 1024.0)
         return if (total > 0) {
-            val pct = ((done * 100) / total).toInt()
-            val mbTotal = total / (1024.0 * 1024.0)
-            String.format("%s\n%d%% (%.1f / %.1f MB)", name, pct, mbDone, mbTotal)
+            String.format("%s\n%d%% (%.1f / %.1f MB)", name, ((done * 100) / total).toInt(), mbDone, total / (1024.0 * 1024.0))
         } else {
             String.format("%s\n%.1f MB copied", name, mbDone)
         }
