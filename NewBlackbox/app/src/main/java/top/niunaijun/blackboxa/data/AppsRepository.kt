@@ -1,5 +1,8 @@
 package top.niunaijun.blackboxa.data
 
+import top.niunaijun.blackboxa.app.App
+import top.niunaijun.blackboxa.util.AbiHelper
+
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.util.Log
@@ -388,6 +391,12 @@ class AppsRepository {
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not verify if this is BlackBox app: ${e.message}")
                 }
+            }
+
+            val abiError = AbiHelper.checkCompatibility(App.getContext(), source)
+            if (abiError != null) {
+                resultLiveData.postValue(abiError)
+                return
             }
 
             val blackBoxCore = BlackBoxCore.get()

@@ -18,6 +18,7 @@ import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
+import top.niunaijun.blackboxa.util.AbiHelper
 import top.niunaijun.blackboxa.util.Resolution
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
@@ -365,10 +366,10 @@ class MainActivity : LoadingActivity() {
                 remark = "User $userId"
             }
 
-            viewBinding.toolbarLayout.toolbar.subtitle = remark
+            viewBinding.toolbarLayout.toolbar.subtitle = "$remark • ${AbiHelper.archLabel()}"
         } catch (e: Exception) {
             Log.e(TAG, "Error updating user remark: ${e.message}")
-            viewBinding.toolbarLayout.toolbar.subtitle = "User $userId"
+            viewBinding.toolbarLayout.toolbar.subtitle = "User $userId • ${AbiHelper.archLabel()}"
         }
     }
 

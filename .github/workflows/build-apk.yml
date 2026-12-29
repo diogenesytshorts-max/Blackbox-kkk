@@ -1,4 +1,4 @@
-name: Build a silent APK
+name: Build a silent APKs (64-bit & 32-bit)
 
 on:
   push:
@@ -36,27 +36,26 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
-          echo "Using SDK: $SDK_ROOT"
-          echo "Using sdkmanager: $SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "sdk.dir=$SDK_ROOT" > local.properties
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.13846066"
 
-      - name: Build APK
+      - name: Build 64-bit and 32-bit APKs
         run: |
           chmod +x ./gradlew
           TYPE="${{ inputs.build_type || 'debug' }}"
           if [ "$TYPE" = "release" ]; then
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleAbi64Release assembleAbi32Release --no-daemon
           else
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleAbi64Debug assembleAbi32Debug --no-daemon
           fi
+          find app/build/outputs/apk -name "*.apk" -exec ls -lh {} \;
 
-      - name: Upload APK artifact
+      - name: Upload both APKs
         uses: actions/upload-artifact@v4
         with:
-          name: a-silent-${{ inputs.build_type || 'debug' }}-apk
+          name: a-silent-64bit-and-32bit-${{ inputs.build_type || 'debug' }}
           path: NewBlackbox/app/build/outputs/apk/**/*.apk
           if-no-files-found: error

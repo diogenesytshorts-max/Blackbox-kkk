@@ -17,13 +17,27 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        splits {
-            abi {
-                enable true
-                reset()
-                
-                include "arm64-v8a"
-                universalApk false
+        
+    }
+
+    flavorDimensions "abi"
+    productFlavors {
+        abi64 {
+            dimension "abi"
+            applicationId "top.niunaijun.blackbox"
+            versionNameSuffix "-64bit"
+            resValue "string", "app_name", "a silent (64-bit)"
+            ndk {
+                abiFilters "arm64-v8a"
+            }
+        }
+        abi32 {
+            dimension "abi"
+            applicationId "top.niunaijun.blackbox.bit32"
+            versionNameSuffix "-32bit"
+            resValue "string", "app_name", "a silent (32-bit)"
+            ndk {
+                abiFilters "armeabi-v7a"
             }
         }
     }
@@ -55,7 +69,7 @@ android {
     }
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            output.outputFileName = "a_silent_${variant.versionName}_${output.baseName}.apk"
+            output.outputFileName = "a_silent_${variant.versionName}_${variant.buildType.name}.apk"
         }
     }
 }
