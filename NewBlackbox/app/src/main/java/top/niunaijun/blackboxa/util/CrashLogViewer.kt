@@ -16,7 +16,7 @@ object CrashLogViewer {
         "SIGILL", "Abort message", "tombstone", "backtrace", "DEBUG",
         "UnsatisfiedLinkError", "SecurityException", "NullPointerException",
         "OutOfMemoryError", "NameNotFoundException", "Force finishing",
-        "Process .* died", "killed", "has died", "dlopen failed"
+        "died", "killed", "dlopen failed"
     )
 
     fun show(activity: Activity) {
@@ -34,10 +34,10 @@ object CrashLogViewer {
                     .start()
                 val lines = mutableListOf<String>()
                 BufferedReader(InputStreamReader(proc.inputStream)).use { br ->
-                    var line: String?
-                    while (br.readLine().also { line = it } != null) {
-                        if (line != null && !line.contains("E/HDmpve")) {
-                            lines.add(line)
+                    while (true) {
+                        val l = br.readLine() ?: break
+                        if (!l.contains("E/HDmpve")) {
+                            lines.add(l)
                         }
                     }
                 }
