@@ -19,6 +19,7 @@ import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.util.AbiHelper
+import top.niunaijun.blackboxa.util.CrashLogViewer
 import top.niunaijun.blackboxa.util.ObbHelper
 import top.niunaijun.blackboxa.util.RemoteApkDownloader
 import top.niunaijun.blackboxa.util.Resolution
@@ -416,6 +417,7 @@ class MainActivity : LoadingActivity() {
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         try {
             menuInflater.inflate(R.menu.menu_main, menu)
+            menu?.add(Menu.NONE, 9003, 2, "View Crash Log")?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
             if (!AbiHelper.is64Bit()) {
                 menu?.add(Menu.NONE, 9001, 0, "Download 32-bit APK")?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
             }
@@ -429,6 +431,9 @@ class MainActivity : LoadingActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         try {
             when (item.itemId) {
+                9003 -> {
+                    CrashLogViewer.show(this)
+                }
                 9001 -> { RemoteApkDownloader.start(this) { recreate() } }
                 R.id.main_git -> {
                     val intent =
