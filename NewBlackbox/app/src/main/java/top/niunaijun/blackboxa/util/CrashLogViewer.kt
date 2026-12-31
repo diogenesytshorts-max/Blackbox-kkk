@@ -13,10 +13,11 @@ object CrashLogViewer {
 
     private val CRASH_KEYS = listOf(
         "FATAL EXCEPTION", "AndroidRuntime", "SIGSEGV", "SIGABRT", "SIGBUS",
-        "SIGILL", "Abort message", "tombstone", "backtrace", "DEBUG",
-        "UnsatisfiedLinkError", "SecurityException", "NullPointerException",
-        "OutOfMemoryError", "NameNotFoundException", "Force finishing",
-        "died", "killed", "dlopen failed"
+        "SIGILL", "Abort message", "tombstone", "backtrace", " F DEBUG ",
+        "*** *** ***", "UnsatisfiedLinkError", "SecurityException",
+        "NullPointerException", "OutOfMemoryError", "NameNotFoundException",
+        "Force finishing", "dlopen failed", "System.err", "MundoBridge",
+        "CrashKit", "UE4", " E ", "E/"
     )
 
     fun show(activity: Activity) {
@@ -29,7 +30,7 @@ object CrashLogViewer {
 
         Thread {
             val text = try {
-                val proc = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "1500")
+                val proc = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "2000")
                     .redirectErrorStream(true)
                     .start()
                 val lines = mutableListOf<String>()
@@ -43,10 +44,22 @@ object CrashLogViewer {
                 }
                 proc.waitFor()
                 val hits = lines.filter { l ->
-                    CRASH_KEYS.any { k -> l.contains(k, ignoreCase = true) }
+                    !l.contains("isDebug:", ignoreCase = true) &&
+                        CRASH_KEYS.any { k ->
+                            if (k == " E " || k == "E/" || k == " F DEBUG ") l.contains(k)
+                            else l.contains(k, ignoreCase = true)
+                        }
                 }
-                val chosen = if (hits.isNotEmpty()) hits.takeLast(120) else lines.takeLast(100)
-                if (chosen.isEmpty()) "No crash lines found." else chosen.joinToString("\n")
+                val sb = StringBuilder()
+                if (hits.isNotEmpty()) {
+                    sb.append("=== ERROR / CRASH HITS ===\n")
+                    sb.append(hits.takeLast(80).joinToString("\n"))
+                    sb.append("\n\n")
+                }
+                sb.append("=== LAST 60 LOGCAT LINES ===\n")
+                val tail = lines.takeLast(60)
+                sb.append(if (tail.isEmpty()) "No log lines found." else tail.joinToString("\n"))
+                sb.toString()
             } catch (e: Exception) {
                 "Log read error: ${e.message}"
             }
@@ -55,8 +68,8 @@ object CrashLogViewer {
                 if (!activity.isFinishing && !activity.isDestroyed) {
                     loading.dismiss()
                     MaterialDialog(activity).show {
-                        title(text = "Last Crash Log (Filtered)")
-                        message(text = text.takeLast(7000))
+                        title(text = "Last Crash Log")
+                        message(text = text.takeLast(12000))
                         positiveButton(text = "Copy") {
                             val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("crash_log", text))
