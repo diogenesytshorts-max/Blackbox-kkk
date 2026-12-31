@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
@@ -104,14 +105,65 @@ class BlackBoxCore private constructor() {
         } catch (_: Throwable) { false }
     }
 
+    fun getPackageInfo(packageName: String, flags: Int = 0): PackageInfo? {
+        return try {
+            MetaPackageManager.getInnerAppPackageInfo(packageName, flags)
+                ?: MetaPackageManager.getPackageInfo(packageName)
+                ?: getPackageManager().getPackageInfo(packageName, flags)
+        } catch (_: Throwable) {
+            try { getPackageManager().getPackageInfo(packageName, flags) } catch (_: Throwable) { null }
+        }
+    }
+
+    private fun resolveApplicationInfo(pkgName: String): ApplicationInfo {
+        val fromMeta = try { MetaPackageManager.getApplicationInfo(pkgName) } catch (_: Throwable) { null }
+            ?: try { MetaPackageManager.getInnerAppPackageInfo(pkgName, 0)?.applicationInfo } catch (_: Throwable) { null }
+            ?: try { MetaPackageManager.getPackageInfo(pkgName)?.applicationInfo } catch (_: Throwable) { null }
+        if (fromMeta != null) return fromMeta
+        val fromHost = try { getPackageManager().getApplicationInfo(pkgName, 0) } catch (_: Throwable) { null }
+        if (fromHost != null) return fromHost
+        return ApplicationInfo().apply {
+            packageName = pkgName
+            name = pkgName
+        }
+    }
+
     fun getInstalledApplications(flags: Int, userId: Int): List<ApplicationInfo> {
         return try {
-            val all = MetaPackageManager.getInstalledApplicationInfos() ?: emptyList()
-            if (userId == 0) all else all.filter {
-                val ids = MetaPackageManager.getInstalledUserId(it.packageName)
-                ids != null && ids.contains(userId)
+            try { MetaPackageManager.waitForBackgroundScanner() } catch (_: Throwable) {}
+            val map = LinkedHashMap<String, ApplicationInfo>()
+            val directList = try { MetaPackageManager.getInstalledApplicationInfos() } catch (_: Throwable) { null }
+            if (directList != null) {
+                for (info in directList) {
+                    val pkg = info.packageName
+                    if (!pkg.isNullOrBlank()) map[pkg] = info
+                }
             }
-        } catch (e: Throwable) { emptyList() }
+            val innerPkgs = try { MetaPackageManager.getInstalledInnerApps() } catch (_: Throwable) { null }
+            if (innerPkgs != null) {
+                for (pkg in innerPkgs) {
+                    if (!pkg.isNullOrBlank() && !map.containsKey(pkg)) {
+                        map[pkg] = resolveApplicationInfo(pkg)
+                    }
+                }
+            }
+            map.values.filter { app ->
+                val ids = try { MetaPackageManager.getInstalledUserId(app.packageName) } catch (_: Throwable) { null }
+                if (userId == 0) ids == null || ids.isEmpty() || ids.contains(0)
+                else ids != null && ids.contains(userId)
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "getInstalledApplications: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    private fun ensureActivatedReady() {
+        if (isActivated()) return
+        val saved = getSavedKey()
+        if (!saved.isNullOrBlank()) {
+            activateWithKey(saved)
+        }
     }
 
     fun installPackageAsUser(source: String, userId: Int): InstallResult {
@@ -120,6 +172,7 @@ class BlackBoxCore private constructor() {
                 source.startsWith("content://") -> installPackageAsUser(Uri.parse(source), userId)
                 File(source).exists() -> installPackageAsUser(File(source), userId)
                 else -> {
+                    ensureActivatedReady()
                     val code = MetaApplicationInstaller.cloneApp(source)
                     ensureUser(source, userId)
                     buildInstallResult(source, code)
@@ -130,6 +183,7 @@ class BlackBoxCore private constructor() {
 
     fun installPackageAsUser(apkFile: File, userId: Int): InstallResult {
         return try {
+            ensureActivatedReady()
             val pkgName = getPackageManager().getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
             val code = MetaApplicationInstaller.installAppByPath(apkFile.absolutePath)
             if (!pkgName.isNullOrBlank()) ensureUser(pkgName, userId)
@@ -158,12 +212,27 @@ class BlackBoxCore private constructor() {
     }
 
     private fun buildInstallResult(pkgName: String?, code: Int): InstallResult {
+        if (code == 1 || code == 0) {
+            try { MetaPackageManager.waitForBackgroundScanner() } catch (_: Throwable) {}
+            if (!pkgName.isNullOrBlank()) {
+                for (i in 0 until 8) {
+                    val ok = try { MetaPackageManager.isInnerAppInstalled(pkgName) } catch (_: Throwable) { false }
+                    if (ok) break
+                    try { Thread.sleep(100) } catch (_: InterruptedException) { break }
+                }
+            }
+        }
         val installed = !pkgName.isNullOrBlank() && try { MetaPackageManager.isInnerAppInstalled(pkgName) } catch (_: Throwable) { false }
-        val success = installed || code == 0 || code == 1
+        val success = installed || code == 1
         val result = InstallResult()
         result.success = success
         result.packageName = pkgName
-        result.msg = if (success) "OK" else try { MetaApplicationInstaller.convertResultToString(code) } catch (_: Throwable) { "Error: $code" }
+        result.msg = when {
+            success -> "OK"
+            code == -11 -> "Mundo SDK not activated (check Settings)"
+            code == -10 -> "App or APK not found"
+            else -> try { MetaApplicationInstaller.convertResultToString(code) } catch (_: Throwable) { "Error: $code" }
+        }
         return result
     }
 
@@ -188,8 +257,15 @@ class BlackBoxCore private constructor() {
         get() {
             val idSet = sortedSetOf(0)
             try {
+                val pkgs = LinkedHashSet<String>()
                 for (app in (MetaPackageManager.getInstalledApplicationInfos() ?: emptyList())) {
-                    for (id in (MetaPackageManager.getInstalledUserId(app.packageName) ?: continue)) idSet.add(id)
+                    if (!app.packageName.isNullOrBlank()) pkgs.add(app.packageName)
+                }
+                for (pkg in (MetaPackageManager.getInstalledInnerApps() ?: emptyList())) {
+                    if (!pkg.isNullOrBlank()) pkgs.add(pkg)
+                }
+                for (pkg in pkgs) {
+                    for (id in (MetaPackageManager.getInstalledUserId(pkg) ?: continue)) idSet.add(id)
                 }
             } catch (_: Throwable) {}
             return idSet.map { BUserInfo(it, "User $it") }

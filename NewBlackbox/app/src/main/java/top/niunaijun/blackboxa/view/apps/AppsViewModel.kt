@@ -13,6 +13,8 @@ class AppsViewModel(private val repo: AppsRepository) : BaseViewModel() {
 
     val resultLiveData = MutableLiveData<String>()
 
+    val lastInstalledPkgLiveData = MutableLiveData<String?>()
+
     val launchLiveData = MutableLiveData<Boolean>()
 
     
@@ -51,7 +53,7 @@ class AppsViewModel(private val repo: AppsRepository) : BaseViewModel() {
 
     fun install(source: String, userID: Int) {
         launchOnUI {
-            repo.installApk(source, userID, resultLiveData)
+            repo.installApk(source, userID, resultLiveData, lastInstalledPkgLiveData)
         }
     }
 

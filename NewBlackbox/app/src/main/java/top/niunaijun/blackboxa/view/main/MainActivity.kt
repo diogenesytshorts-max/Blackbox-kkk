@@ -387,7 +387,7 @@ class MainActivity : LoadingActivity() {
                             val userId = data.getIntExtra("userID", 0)
                             val source = data.getStringExtra("source")
                             if (source != null) {
-                                fragmentList[userId].installApk(source)
+                                (fragmentList.firstOrNull { it.userID == userId } ?: fragmentList.getOrNull(userId))?.installApk(source)
                             }
                         }
                     }

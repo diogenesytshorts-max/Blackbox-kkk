@@ -417,6 +417,22 @@ class AppsFragment : Fragment() {
                 }
             }
 
+            viewModel.lastInstalledPkgLiveData.observe(viewLifecycleOwner) { pkgName ->
+                try {
+                    if (!pkgName.isNullOrBlank()) {
+                        viewModel.lastInstalledPkgLiveData.value = null
+                        val act = activity as? MainActivity
+                        if (act != null && ObbHelper.shouldOfferObbOnInstall(act, pkgName, userID)) {
+                            ObbHelper.copyObbForApp(act, pkgName, userID, autoCopyIfFound = true) {
+                                act.openObbFilePicker()
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error checking OBB after install: ${e.message}")
+                }
+            }
+
             viewModel.launchLiveData.observe(viewLifecycleOwner) {
                 try {
                     it?.run {
@@ -448,6 +464,7 @@ class AppsFragment : Fragment() {
         try {
             super.onStop()
             viewModel.resultLiveData.value = null
+            viewModel.lastInstalledPkgLiveData.value = null
             viewModel.launchLiveData.value = null
         } catch (e: Exception) {
             Log.e(TAG, "Error in onStop: ${e.message}")

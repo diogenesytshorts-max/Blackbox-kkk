@@ -2,6 +2,7 @@ package top.niunaijun.blackboxa.util
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -26,10 +27,37 @@ object ObbHelper {
     @Volatile
     var pendingUserId: Int = 0
 
+    private val OBB_GAME_HINTS = listOf(
+        "pubg", "imobile", "ig", "krmobile", "rekoo", "vng",
+        "tencent", "freefire", "activision", "krafton", "mihoyo", "hoyoverse", "gameloft"
+    )
+
+    fun shouldOfferObbOnInstall(activity: Activity, pkgName: String, userId: Int): Boolean {
+        val dirs = listOf(
+            File(Environment.getExternalStorageDirectory(), "Android/obb/$pkgName"),
+            File("/storage/emulated/0/Android/obb/$pkgName"),
+            File("/sdcard/Android/obb/$pkgName")
+        )
+        if (dirs.any { try { it.exists() } catch (_: Exception) { false } }) return true
+        val lower = pkgName.lowercase()
+        if (OBB_GAME_HINTS.any { lower.contains(it) }) return true
+        try {
+            val info = BlackBoxCore.get().getPackageInfo(pkgName, 0)?.applicationInfo
+                ?: activity.packageManager.getApplicationInfo(pkgName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.category == ApplicationInfo.CATEGORY_GAME) {
+                return true
+            }
+            val src = info.sourceDir
+            if (!src.isNullOrBlank() && File(src).length() > 40L * 1024L * 1024L) return true
+        } catch (_: Exception) {}
+        return false
+    }
+
     fun copyObbForApp(
         activity: Activity,
         pkgName: String,
         userId: Int,
+        autoCopyIfFound: Boolean = false,
         onNeedFilePicker: () -> Unit
     ) {
         val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -72,7 +100,7 @@ object ObbHelper {
         // Direct filename probe using installed virtual package versionCode (works even if listFiles() is blocked on some ROMs)
         var probedName = ""
         try {
-            val info = BlackBoxCore.getPackageManager().getPackageInfo(pkgName, 0)
+            val info = BlackBoxCore.get().getPackageInfo(pkgName, 0)
             val vCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info?.longVersionCode ?: 0L
             } else {
@@ -99,6 +127,17 @@ object ObbHelper {
 
         val obbFiles = foundFiles.values.toList()
         if (obbFiles.isNotEmpty()) {
+            if (autoCopyIfFound) {
+                val destDir = BEnvironment.getExternalObbDir(pkgName, userId)
+                val allAlreadyCopied = obbFiles.all { src ->
+                    val existing = File(destDir, src.name)
+                    existing.exists() && existing.length() == src.length()
+                }
+                if (!allAlreadyCopied) {
+                    copyFilesList(activity, pkgName, userId, obbFiles)
+                    return
+                }
+            }
             val totalMb = obbFiles.sumOf { it.length() } / (1024.0 * 1024.0)
             val names = obbFiles.joinToString("\n") { "• ${it.name}" }
             MaterialDialog(activity).show {

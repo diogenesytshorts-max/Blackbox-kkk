@@ -360,7 +360,7 @@ class AppsRepository {
         }
     }
 
-    fun installApk(source: String, userId: Int, resultLiveData: MutableLiveData<String>) {
+    fun installApk(source: String, userId: Int, resultLiveData: MutableLiveData<String>, installedPkgLiveData: MutableLiveData<String?>? = null) {
         try {
             
             if (source.contains("blackbox") ||
@@ -410,6 +410,9 @@ class AppsRepository {
 
             if (installResult.success) {
                 updateAppSortList(userId, installResult.packageName, true)
+                if (!installResult.packageName.isNullOrBlank()) {
+                    installedPkgLiveData?.postValue(installResult.packageName)
+                }
                 resultLiveData.postValue(getString(R.string.install_success))
             } else {
                 resultLiveData.postValue(getString(R.string.install_fail, installResult.msg))
