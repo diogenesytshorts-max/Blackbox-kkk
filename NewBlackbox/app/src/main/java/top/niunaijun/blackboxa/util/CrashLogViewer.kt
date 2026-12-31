@@ -9,7 +9,9 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import com.afollestad.materialdialogs.MaterialDialog
+import top.niunaijun.blackbox.core.env.BEnvironment
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -43,6 +45,12 @@ object CrashLogViewer {
                     sb.append(exitInfo).append("\n\n")
                 }
 
+                val virtualDiag = readVirtualDiagnostics(activity)
+                if (virtualDiag.isNotBlank()) {
+                    sb.append("=== VIRTUAL OBB & CRASH FILES ===\n")
+                    sb.append(virtualDiag).append("\n\n")
+                }
+
                 val crashBuf = runLogcat(listOf("logcat", "-b", "crash", "-d", "-v", "time", "-t", "150"))
                 if (crashBuf.isNotEmpty()) {
                     sb.append("=== CRASH BUFFER (logcat -b crash) ===\n")
@@ -60,10 +68,10 @@ object CrashLogViewer {
                 }
                 if (hits.isNotEmpty()) {
                     sb.append("=== ERROR / CRASH HITS ===\n")
-                    sb.append(hits.takeLast(60).joinToString("\n")).append("\n\n")
+                    sb.append(hits.takeLast(50).joinToString("\n")).append("\n\n")
                 }
-                sb.append("=== LAST 40 LOGCAT LINES ===\n")
-                val tail = lines.takeLast(40)
+                sb.append("=== LAST 35 LOGCAT LINES ===\n")
+                val tail = lines.takeLast(35)
                 sb.append(if (tail.isEmpty()) "No log lines found." else tail.joinToString("\n"))
                 sb.toString()
             } catch (e: Exception) {
@@ -93,6 +101,115 @@ object CrashLogViewer {
                 }
             }
         }.start()
+    }
+
+    private fun readVirtualDiagnostics(context: Context): String {
+        val sb = StringBuilder()
+        try {
+            val obbDir = BEnvironment.getExternalObbDir("com.pubg.imobile", 0)
+            val obbFiles = obbDir.listFiles()?.toList() ?: emptyList()
+            sb.append("OBB dir: ").append(obbDir.absolutePath).append(" (files=").append(obbFiles.size).append(")\n")
+            for (f in obbFiles.take(5)) {
+                sb.append(String.format(Locale.US, "  - %s (%.1f MB)\n", f.name, f.length() / (1024.0 * 1024.0)))
+            }
+        } catch (e: Throwable) {
+            sb.append("OBB check err: ").append(e.message).append("\n")
+        }
+
+        try {
+            val extRoot = runCatching {
+                val f = BEnvironment.getExternalDataFilesDir("com.pubg.imobile", 0)
+                f.parentFile ?: f
+            }.getOrNull()
+            val roots = listOfNotNull(
+                runCatching { context.getDir("data_anon", Context.MODE_PRIVATE) }.getOrNull(),
+                extRoot
+            ).filter { it.exists() }
+
+            val candidates = mutableListOf<File>()
+            var scanned = 0
+            for (root in roots) {
+                for (f in root.walkTopDown().maxDepth(9)) {
+                    if (++scanned > 3000) break
+                    if (!f.isFile || f.length() <= 0L) continue
+                    val p = f.absolutePath.lowercase(Locale.US)
+                    if (p.contains("crash") || p.contains("bugly") || p.contains("tomb") ||
+                        p.contains("record") || p.contains("exp") || p.contains("dump") ||
+                        p.endsWith(".log") || p.endsWith(".txt") || p.endsWith(".dmp") ||
+                        p.contains("ue4")
+                    ) {
+                        candidates.add(f)
+                    }
+                }
+            }
+            val recent = candidates.sortedByDescending { it.lastModified() }.take(14)
+            sb.append("Recent crash/log files (").append(recent.size).append("):\n")
+            val df = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+            for (f in recent) {
+                sb.append("  * [").append(df.format(Date(f.lastModified()))).append("] ")
+                    .append(f.name).append(" (").append(f.length()).append(" B) -> ")
+                    .append(f.parentFile?.name ?: "").append("\n")
+            }
+
+            var shownContent = 0
+            for (f in recent) {
+                if (shownContent >= 4) break
+                if (f.length() > 2 * 1024 * 1024) continue
+                val snippet = extractReadableCrashLines(f)
+                if (snippet.isNotBlank()) {
+                    shownContent++
+                    sb.append("--- FILE: ").append(f.name).append(" ---\n")
+                    sb.append(snippet).append("\n")
+                }
+            }
+        } catch (e: Throwable) {
+            sb.append("File scan err: ").append(e.message).append("\n")
+        }
+        return sb.toString().trimEnd()
+    }
+
+    private fun extractReadableCrashLines(file: File): String {
+        return try {
+            val raw = file.inputStream().use { ins ->
+                val max = 262144
+                val buf = ByteArray(max)
+                var total = 0
+                while (total < max) {
+                    val n = ins.read(buf, total, max - total)
+                    if (n <= 0) break
+                    total += n
+                }
+                buf.copyOf(total)
+            }
+            val sb = StringBuilder()
+            val cur = StringBuilder()
+            for (b in raw) {
+                val c = b.toInt() and 0xFF
+                if (c == 10 || c == 13) {
+                    if (cur.length >= 4) sb.append(cur).append('\n')
+                    cur.setLength(0)
+                } else if (c in 32..126 || c == 9) {
+                    cur.append(c.toChar())
+                } else {
+                    if (cur.length >= 8) sb.append(cur).append('\n')
+                    cur.setLength(0)
+                }
+            }
+            if (cur.length >= 4) sb.append(cur).append('\n')
+            val allLines = sb.toString().lines().filter { it.isNotBlank() }
+            if (allLines.isEmpty()) return ""
+            val interesting = allLines.filter { l ->
+                val lo = l.lowercase(Locale.US)
+                lo.contains(".so") || lo.contains("scudo") || lo.contains("sig") ||
+                    lo.contains("abort") || lo.contains("fatal") || lo.contains("error") ||
+                    lo.contains("#0") || lo.contains("backtrace") || lo.contains("stack") ||
+                    lo.contains("crash") || lo.contains("0x")
+            }
+            val picked = if (interesting.isNotEmpty()) interesting.take(35) else allLines.takeLast(25)
+            picked.joinToString("\n")
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     private fun runLogcat(cmd: List<String>): List<String> {
