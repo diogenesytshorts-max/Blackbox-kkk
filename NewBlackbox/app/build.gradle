@@ -56,6 +56,7 @@ android {
     }
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes.add("**/libandroidx.graphics.path.so")
         }
         resources {
