@@ -42,3 +42,5 @@
     @top.niunaijun.blackreflection.annotation.BConstructor.* <methods>;
     @top.niunaijun.blackreflection.annotation.BConstructorNotProcess.* <methods>;
 }
+-keep class net_62v.** { *; }
+-keep class top.bienvenido.** { *; }

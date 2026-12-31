@@ -31,15 +31,7 @@ android {
                 abiFilters "arm64-v8a"
             }
         }
-        abi32 {
-            dimension "abi"
-            applicationId "top.niunaijun.blackbox.bit32"
-            versionNameSuffix "-32bit"
-            resValue "string", "app_name", "a silent (32-bit)"
-            ndk {
-                abiFilters "armeabi-v7a"
-            }
-        }
+
     }
 
     buildTypes {
@@ -76,7 +68,6 @@ android {
 
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
-    implementation project(':Bcore')
 
     implementation libs.appcompat
     implementation libs.material

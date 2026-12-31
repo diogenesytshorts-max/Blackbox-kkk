@@ -47,9 +47,9 @@ jobs:
           chmod +x ./gradlew
           TYPE="${{ inputs.build_type || 'debug' }}"
           if [ "$TYPE" = "release" ]; then
-            ./gradlew assembleAbi64Release assembleAbi32Release --no-daemon
+            ./gradlew assembleAbi64Release --no-daemon
           else
-            ./gradlew assembleAbi64Debug assembleAbi32Debug --no-daemon
+            ./gradlew assembleAbi64Debug --no-daemon
           fi
           find app/build/outputs/apk -name "*.apk" -exec ls -lh {} \;
 

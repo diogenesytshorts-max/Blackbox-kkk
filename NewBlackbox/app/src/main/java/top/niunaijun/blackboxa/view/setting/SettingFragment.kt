@@ -1,6 +1,8 @@
 package top.niunaijun.blackboxa.view.setting
 
 import android.os.Bundle
+import com.afollestad.materialdialogs.MaterialDialog
+import com.afollestad.materialdialogs.input.input
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import top.niunaijun.blackbox.BlackBoxCore
@@ -44,6 +46,7 @@ class SettingFragment : PreferenceFragmentCompat() {
             disableFlagSecurePreference
         }
 
+        initMundoActivation()
         initSendLogs()
     }
 
@@ -86,6 +89,29 @@ class SettingFragment : PreferenceFragmentCompat() {
             return@setOnPreferenceChangeListener true
         }
     }
+    private fun initMundoActivation() {
+        val pref: Preference? = findPreference("mundo_activation")
+        val core = BlackBoxCore.get()
+        pref?.summary = if (core.isActivated()) "Activated" else "Not activated (tap to enter key)"
+        pref?.setOnPreferenceClickListener {
+            MaterialDialog(requireContext()).show {
+                title(text = "Mundo Activation Key")
+                input(hint = "Enter SDK Key", prefill = core.getSavedKey() ?: "") { _, text ->
+                    Thread {
+                        val (ok, msg) = core.activateWithKey(text.toString())
+                        activity?.runOnUiThread {
+                            pref.summary = if (ok) "Activated" else "Failed: $msg"
+                            toast(if (ok) "Mundo SDK Activated!" else "Failed: $msg")
+                        }
+                    }.start()
+                }
+                positiveButton(R.string.done)
+                negativeButton(R.string.cancel)
+            }
+            true
+        }
+    }
+
     private fun initSendLogs() {
         val sendLogsPreference: Preference? = findPreference("send_logs")
         sendLogsPreference?.setOnPreferenceClickListener {

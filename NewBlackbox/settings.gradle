@@ -1,7 +1,6 @@
 pluginManagement {
     repositories {
         maven { url "https://www.jitpack.io" }
-
         google()
         google {
             content {
@@ -22,10 +21,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-
 rootProject.name = "NewBlackbox"
-
 include ':app'
-include(":black-reflection")
-include(":compiler")
-include ':Bcore'

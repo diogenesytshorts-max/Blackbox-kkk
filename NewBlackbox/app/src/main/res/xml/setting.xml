@@ -7,6 +7,10 @@
     <PreferenceCategory app:title="@string/other">
 
         <Preference
+                android:key="mundo_activation"
+                android:title="Mundo Activation Key"
+                android:summary="Set or check Mundo SDK activation status" />
+        <Preference
                 android:key="gms_manager"
                 android:title="@string/gms_manager"
                 android:summary="@string/jump_gms"/>
