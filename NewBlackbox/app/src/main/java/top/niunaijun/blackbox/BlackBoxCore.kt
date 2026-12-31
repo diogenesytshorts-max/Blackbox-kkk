@@ -83,6 +83,9 @@ class BlackBoxCore private constructor() {
     }
 
     fun addAppLifecycleCallback(callback: AppLifecycleCallback) { lifecycleCallbacks.add(callback) }
+    fun addServiceAvailableCallback(callback: () -> Unit) {
+        addServiceAvailableCallback(Runnable { callback() })
+    }
     fun addServiceAvailableCallback(callback: Runnable) {
         try { MetaCore.registerCoreCallback(callback) } catch (e: Throwable) { Log.e(TAG, "callback: ${e.message}") }
     }

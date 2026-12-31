@@ -4,22 +4,20 @@ import android.os.Parcel
 import android.os.Parcelable
 
 class BLocation() : Parcelable {
-    private var mLatitude: Double = 0.0
-    private var mLongitude: Double = 0.0
+    @JvmField var latitude: Double = 0.0
+    @JvmField var longitude: Double = 0.0
     constructor(latitude: Double, longitude: Double) : this() {
-        this.mLatitude = latitude
-        this.mLongitude = longitude
+        this.latitude = latitude
+        this.longitude = longitude
     }
     constructor(parcel: Parcel) : this() {
-        mLatitude = parcel.readDouble()
-        mLongitude = parcel.readDouble()
+        latitude = parcel.readDouble()
+        longitude = parcel.readDouble()
     }
-    fun getLatitude(): Double = mLatitude
-    fun getLongitude(): Double = mLongitude
-    fun isEmpty(): Boolean = mLatitude == 0.0 && mLongitude == 0.0
+    fun isEmpty(): Boolean = latitude == 0.0 && longitude == 0.0
     override fun writeToParcel(parcel: Parcel, flags: Int) {
-        parcel.writeDouble(mLatitude)
-        parcel.writeDouble(mLongitude)
+        parcel.writeDouble(latitude)
+        parcel.writeDouble(longitude)
     }
     override fun describeContents(): Int = 0
     companion object CREATOR : Parcelable.Creator<BLocation> {
