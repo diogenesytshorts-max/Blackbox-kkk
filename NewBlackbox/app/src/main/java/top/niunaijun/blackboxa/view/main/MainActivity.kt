@@ -69,7 +69,6 @@ class MainActivity : LoadingActivity() {
             if (!AbiHelper.is64Bit()) {
                 RemoteApkDownloader.promptOnce(this) { recreate() }
             }
-            ensureMundoActivated()
 
             
             checkStoragePermission()
@@ -86,26 +85,6 @@ class MainActivity : LoadingActivity() {
             Log.e(TAG, "Critical error in onCreate: ${e.message}")
             
             showErrorDialog("Failed to initialize app: ${e.message}")
-        }
-    }
-
-    private fun ensureMundoActivated() {
-        val core = BlackBoxCore.get()
-        if (core.isActivated() || !core.getSavedKey().isNullOrBlank()) return
-        MaterialDialog(this).show {
-            title(text = "Mundo Activation Key")
-            message(text = "Enter your Mundo SDK key to activate 64-bit virtualization.")
-            input(hint = "Paste SDK key") { _, text ->
-                Thread {
-                    val (ok, msg) = core.activateWithKey(text.toString())
-                    runOnUiThread {
-                        val status = if (ok) "Mundo SDK Activated!" else "Activation failed: $msg"
-                        android.widget.Toast.makeText(this@MainActivity, status, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }.start()
-            }
-            positiveButton(res = R.string.done)
-            negativeButton(res = R.string.cancel)
         }
     }
 

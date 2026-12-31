@@ -76,6 +76,10 @@ class BlackBoxCore private constructor() {
         getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_SDK, clean).apply()
         return try {
             MetaActivationManager.activateSdk(clean)
+            for (i in 0 until 10) {
+                if (isActivated()) break
+                Thread.sleep(250)
+            }
             Pair(isActivated(), getActivationMessage())
         } catch (e: Throwable) {
             Pair(false, e.message ?: "Activation error")

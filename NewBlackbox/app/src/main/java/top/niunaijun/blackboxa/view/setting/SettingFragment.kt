@@ -92,7 +92,8 @@ class SettingFragment : PreferenceFragmentCompat() {
     private fun initMundoActivation() {
         val pref: Preference? = findPreference("mundo_activation")
         val core = BlackBoxCore.get()
-        pref?.summary = if (core.isActivated()) "Activated" else "Not activated (tap to enter key)"
+        val m = core.getActivationMessage()
+        pref?.summary = if (core.isActivated()) "Activated ($m)" else "Not activated ($m)"
         pref?.setOnPreferenceClickListener {
             MaterialDialog(requireContext()).show {
                 title(text = "Mundo Activation Key")
