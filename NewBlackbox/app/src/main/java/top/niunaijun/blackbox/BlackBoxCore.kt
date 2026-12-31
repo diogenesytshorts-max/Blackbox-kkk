@@ -53,9 +53,21 @@ class BlackBoxCore private constructor() {
         try { MetaCore.attachMetaBase(context) } catch (e: Throwable) { Log.e(TAG, "attachMetaBase: ${e.message}", e) }
     }
 
+    private fun isMainProcess(context: Context): Boolean {
+        return try {
+            val proc = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                Application.getProcessName()
+            } else {
+                java.io.File("/proc/self/cmdline").readText().trim('\u0000', ' ', '\n')
+            }
+            proc.isNullOrBlank() || proc == context.packageName
+        } catch (_: Throwable) { true }
+    }
+
     fun doCreate() {
         val ctx = sContext ?: return
         try { MetaActivityManager.initialize(ctx) } catch (e: Throwable) { Log.e(TAG, "init: ${e.message}", e) }
+        if (!isMainProcess(ctx)) return
         val savedKey = getSavedKey()
         if (!savedKey.isNullOrBlank()) {
             Thread {
