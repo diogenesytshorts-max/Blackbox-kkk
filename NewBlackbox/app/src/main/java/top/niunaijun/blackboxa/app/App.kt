@@ -24,6 +24,20 @@ class App : Application() {
     override fun attachBaseContext(base: Context?) {
         try {
             super.attachBaseContext(base)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                try {
+                    android.system.Os.prctl(55, 0L, 0L, 0L, 0L)
+                } catch (_: Throwable) {}
+            }
+            try {
+                val vmRuntimeClass = Class.forName("dalvik.system.VMRuntime")
+                val getRuntime = vmRuntimeClass.getDeclaredMethod("getRuntime")
+                getRuntime.isAccessible = true
+                val runtime = getRuntime.invoke(null)
+                val setTargetSdk = vmRuntimeClass.getDeclaredMethod("setTargetSdkVersion", Int::class.javaPrimitiveType)
+                setTargetSdk.isAccessible = true
+                setTargetSdk.invoke(runtime, 28)
+            } catch (_: Throwable) {}
 
             try {
                 BlackBoxCore.get().closeCodeInit()
@@ -65,6 +79,9 @@ class App : Application() {
     override fun onCreate() {
         try {
             super.onCreate()
+            try {
+                BlackBoxCore.get().neutralizePointerTagging()
+            } catch (_: Throwable) {}
             AppManager.doOnCreate(mContext)
         } catch (e: Exception) {
             Log.e("App", "Error in onCreate: ${e.message}")

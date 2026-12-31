@@ -267,10 +267,95 @@ class BlackBoxCore private constructor() {
     @Volatile private var lastLaunchPkg: String? = null
     @Volatile private var lastLaunchTime: Long = 0L
 
+    fun neutralizePointerTagging() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            try {
+                android.system.Os.prctl(55, 0L, 0L, 0L, 0L)
+            } catch (_: Throwable) {}
+        }
+        try {
+            val vmRuntimeClass = Class.forName("dalvik.system.VMRuntime")
+            val getRuntime = vmRuntimeClass.getDeclaredMethod("getRuntime")
+            getRuntime.isAccessible = true
+            val runtime = getRuntime.invoke(null)
+            val setTargetSdk = vmRuntimeClass.getDeclaredMethod("setTargetSdkVersion", Int::class.javaPrimitiveType)
+            setTargetSdk.isAccessible = true
+            setTargetSdk.invoke(runtime, 28)
+        } catch (_: Throwable) {}
+        try {
+            val w9Cls = Class.forName("top.bienvenido.date_24323.w9")
+            val s2Cls = Class.forName("top.bienvenido.date_24323.s2")
+            for (f in w9Cls.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(f.modifiers) && s2Cls.isAssignableFrom(f.type)) {
+                    f.isAccessible = true
+                    val s2Obj = f.get(null) ?: continue
+                    for (mf in s2Obj.javaClass.declaredFields) {
+                        if (mf.type == java.lang.reflect.Method::class.java) {
+                            mf.isAccessible = true
+                            val m = mf.get(s2Obj) as? java.lang.reflect.Method
+                            if (m != null && m.name == "setTargetSdkVersion") {
+                                val dummyS2 = s2Cls.getDeclaredConstructor().newInstance()
+                                f.set(null, dummyS2)
+                                Log.i(TAG, "Neutralized w9 setTargetSdkVersion wrapper")
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    fun clampVirtualAppTargetSdk(targetSdk: Int = 28) {
+        try {
+            val o5Cls = Class.forName("top.bienvenido.date_24323.o5")
+            var o5Instance: Any? = null
+            for (f in o5Cls.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(f.modifiers) && f.type == o5Cls) {
+                    f.isAccessible = true
+                    o5Instance = f.get(null)
+                    if (o5Instance != null) break
+                }
+            }
+            if (o5Instance == null) return
+            for (f in o5Cls.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                f.isAccessible = true
+                val obj = f.get(o5Instance) ?: continue
+                val values: Collection<*> = when (obj) {
+                    is Map<*, *> -> obj.values
+                    is Collection<*> -> obj
+                    else -> {
+                        val valuesMethod = obj.javaClass.methods.firstOrNull { it.name == "values" && it.parameterTypes.isEmpty() }
+                        (valuesMethod?.invoke(obj) as? Collection<*>) ?: emptyList<Any>()
+                    }
+                }
+                for (item in values) {
+                    if (item == null) continue
+                    for (itemField in item.javaClass.declaredFields) {
+                        itemField.isAccessible = true
+                        val v = itemField.get(item) ?: continue
+                        if (v is PackageInfo) {
+                            v.applicationInfo?.targetSdkVersion = targetSdk
+                            v.applicationInfo?.flags = v.applicationInfo?.flags?.or(ApplicationInfo.FLAG_LARGE_HEAP) ?: 0
+                        } else if (v is ApplicationInfo) {
+                            v.targetSdkVersion = targetSdk
+                            v.flags = v.flags or ApplicationInfo.FLAG_LARGE_HEAP
+                        }
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "clampVirtualAppTargetSdk error: ${e.message}")
+        }
+    }
+
     @JvmOverloads
     fun launchApk(packageName: String?, userId: Int, forceRestart: Boolean = false): Boolean {
         if (packageName.isNullOrBlank()) return false
         return try {
+            neutralizePointerTagging()
+            clampVirtualAppTargetSdk(28)
             ensureActivatedReady()
             val now = System.currentTimeMillis()
             val tappedAgainSoon = (lastLaunchPkg == packageName && (now - lastLaunchTime) < 8000L)

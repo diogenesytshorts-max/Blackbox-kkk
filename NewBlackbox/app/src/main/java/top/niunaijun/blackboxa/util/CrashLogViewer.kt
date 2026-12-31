@@ -126,6 +126,20 @@ object CrashLogViewer {
                 extRoot
             ).filter { it.exists() }
 
+            val ue4Log = roots.flatMap { root ->
+                root.walkTopDown().maxDepth(8).filter { f ->
+                    f.isFile && f.name.equals("ShadowTrackerExtra.log", ignoreCase = true)
+                }
+            }.firstOrNull()
+
+            if (ue4Log != null && ue4Log.exists()) {
+                val tailLines = readLastLinesOfFile(ue4Log, 70)
+                if (tailLines.isNotBlank()) {
+                    sb.append("\n=== UE4 ENGINE LOG (ShadowTrackerExtra.log) ===\n")
+                    sb.append(tailLines).append("\n")
+                }
+            }
+
             val candidates = mutableListOf<File>()
             var scanned = 0
             for (root in roots) {
@@ -154,7 +168,8 @@ object CrashLogViewer {
             var shownContent = 0
             for (f in recent) {
                 if (shownContent >= 4) break
-                if (f.length() > 2 * 1024 * 1024) continue
+                if (f.name.equals("ShadowTrackerExtra.log", ignoreCase = true)) continue
+                if (f.length() > 5 * 1024 * 1024) continue
                 val snippet = extractReadableCrashLines(f)
                 if (snippet.isNotBlank()) {
                     shownContent++
@@ -166,6 +181,21 @@ object CrashLogViewer {
             sb.append("File scan err: ").append(e.message).append("\n")
         }
         return sb.toString().trimEnd()
+    }
+
+    private fun readLastLinesOfFile(file: File, maxLines: Int): String {
+        return try {
+            val lines = mutableListOf<String>()
+            file.bufferedReader().use { br ->
+                while (true) {
+                    val l = br.readLine() ?: break
+                    if (l.isNotBlank()) lines.add(l)
+                }
+            }
+            lines.takeLast(maxLines).joinToString("\n")
+        } catch (e: Throwable) {
+            "Read error: ${e.message}"
+        }
     }
 
     private fun extractReadableCrashLines(file: File): String {
