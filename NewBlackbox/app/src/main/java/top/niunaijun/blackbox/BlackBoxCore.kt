@@ -64,9 +64,14 @@ class BlackBoxCore private constructor() {
         }
     }
 
-    fun getSavedKey(): String? = try {
-        getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_SDK, null)
-    } catch (_: Exception) { null }
+    fun getSavedKey(): String? {
+        val prefsKey = try {
+            getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_SDK, null)
+        } catch (_: Exception) { null }
+        if (!prefsKey.isNullOrBlank()) return prefsKey
+        val builtIn = try { top.niunaijun.blackboxa.BuildConfig.MUNDO_SDK_KEY } catch (_: Throwable) { "" }
+        return if (builtIn.isNotBlank()) builtIn else null
+    }
 
     fun isActivated(): Boolean = try { MetaActivationManager.getActivationStatus() } catch (_: Throwable) { false }
     fun getActivationMessage(): String = try { MetaActivationManager.getActivationMessage() ?: "" } catch (e: Throwable) { e.message ?: "" }
@@ -237,20 +242,39 @@ class BlackBoxCore private constructor() {
     }
 
     fun uninstallPackageAsUser(packageName: String, userId: Int) {
+        try { MetaActivityManager.killAppByPkg(userId, packageName) } catch (_: Throwable) {}
         try { MetaPackageManager.uninstallAppFully(packageName) } catch (_: Throwable) {}
     }
     fun clearPackage(packageName: String, userId: Int) {
+        try { MetaActivityManager.killAppByPkg(userId, packageName) } catch (_: Throwable) {}
         try { MetaPackageManager.cleanPackageDataAsUser(packageName, userId) } catch (_: Throwable) {}
     }
     fun stopPackage(packageName: String, userId: Int) {
         try { MetaActivityManager.killAppByPkg(userId, packageName) } catch (_: Throwable) {}
     }
-    fun launchApk(packageName: String?, userId: Int): Boolean {
+    @Volatile private var lastLaunchPkg: String? = null
+    @Volatile private var lastLaunchTime: Long = 0L
+
+    @JvmOverloads
+    fun launchApk(packageName: String?, userId: Int, forceRestart: Boolean = false): Boolean {
         if (packageName.isNullOrBlank()) return false
         return try {
+            ensureActivatedReady()
+            val now = System.currentTimeMillis()
+            val tappedAgainSoon = (lastLaunchPkg == packageName && (now - lastLaunchTime) < 8000L)
+            val isRunning = try { MetaActivityManager.isAppRunning(packageName, userId) } catch (_: Throwable) { false }
+            if (forceRestart || tappedAgainSoon || !isRunning) {
+                try { MetaActivityManager.killAppByPkg(userId, packageName) } catch (_: Throwable) {}
+                try { Thread.sleep(250) } catch (_: InterruptedException) {}
+            }
+            lastLaunchPkg = packageName
+            lastLaunchTime = System.currentTimeMillis()
             if (userId == 0) MetaActivityManager.launchApp(packageName) else MetaActivityManager.launchApp(userId, packageName)
             true
-        } catch (_: Throwable) { false }
+        } catch (e: Throwable) {
+            Log.e(TAG, "launchApk failed for $packageName: ${e.message}", e)
+            false
+        }
     }
 
     val users: List<BUserInfo>

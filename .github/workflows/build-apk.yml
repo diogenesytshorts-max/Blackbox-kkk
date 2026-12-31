@@ -43,6 +43,8 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.13846066"
 
       - name: Build 64-bit and 32-bit APKs
+        env:
+          MUNDO_SDK_KEY: ${{ secrets.MUNDO_SDK_KEY }}
         run: |
           chmod +x ./gradlew
           TYPE="${{ inputs.build_type || 'debug' }}"

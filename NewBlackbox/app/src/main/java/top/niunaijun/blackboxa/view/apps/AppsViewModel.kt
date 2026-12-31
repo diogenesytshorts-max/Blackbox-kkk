@@ -69,9 +69,9 @@ class AppsViewModel(private val repo: AppsRepository) : BaseViewModel() {
         }
     }
 
-    fun launchApk(packageName: String, userID: Int) {
+    fun launchApk(packageName: String, userID: Int, forceRestart: Boolean = false) {
         launchOnUI {
-            repo.launchApk(packageName, userID, launchLiveData)
+            repo.launchApk(packageName, userID, launchLiveData, forceRestart)
         }
     }
 

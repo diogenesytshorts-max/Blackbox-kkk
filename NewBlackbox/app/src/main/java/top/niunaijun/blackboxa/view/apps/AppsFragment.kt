@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
@@ -200,49 +201,16 @@ class AppsFragment : Fragment() {
     private fun interceptTouch() {
         try {
             val point = Point()
-            var isScrolling = false
-            var scrollStartTime = 0L
-            
             viewBinding.recyclerView.setOnTouchListener { _, e ->
                 try {
                     when (e.action) {
-                        MotionEvent.ACTION_DOWN -> {
-                            
-                            isScrolling = false
-                            scrollStartTime = System.currentTimeMillis()
-                            point.set(0, 0)
-                        }
-                        
-                        MotionEvent.ACTION_UP -> {
-                            val scrollDuration = System.currentTimeMillis() - scrollStartTime
-                            
-                            
-                            if (!isScrolling && !isMove(point, e) && scrollDuration < 500) {
-                                try {
-                                    popupMenu?.show()
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Error showing popup menu: ${e.message}")
-                                }
-                            }
-                            
-                            popupMenu = null
-                            point.set(0, 0)
-                            isScrolling = false
-                        }
-
+                        MotionEvent.ACTION_DOWN -> point.set(0, 0)
+                        MotionEvent.ACTION_UP -> point.set(0, 0)
                         MotionEvent.ACTION_MOVE -> {
                             if (point.x == 0 && point.y == 0) {
                                 point.x = e.rawX.toInt()
                                 point.y = e.rawY.toInt()
                             }
-                            
-                            
-                            if (isMove(point, e)) {
-                                isScrolling = true
-                                popupMenu?.dismiss()
-                            }
-                            
-                            
                             isDownAndUp(point, e)
                         }
                     }
@@ -334,48 +302,45 @@ class AppsFragment : Fragment() {
 
     private fun setOnLongClick() {
         try {
-            mAdapter.setItemLongClickListener { view, data, _ ->
+            mAdapter.setItemLongClickListener { _, data, _ ->
                 try {
-                    popupMenu = PopupMenu(requireContext(),view).also {
-                        it.inflate(R.menu.app_menu)
-                        it.setOnMenuItemClickListener { item ->
-                            try {
-                                when (item.itemId) {
-                                    R.id.app_remove -> {
-                                        if (data.isXpModule) {
-                                            toast(R.string.uninstall_module_toast)
-                                        } else {
-                                            unInstallApk(data)
-                                        }
-                                    }
-
-                                    R.id.app_clear -> {
-                                        clearApk(data)
-                                    }
-
-                                    R.id.app_stop -> {
-                                        stopApk(data)
-                                    }
-
-                                    R.id.app_copy_obb -> {
-                                    val act = activity as? MainActivity ?: return@setOnMenuItemClickListener true
+                    val options = arrayOf(
+                        "Open App",
+                        "Fresh Restart (Fix Crash / Blink)",
+                        "Copy OBB",
+                        getString(R.string.app_stop),
+                        getString(R.string.app_clear),
+                        getString(R.string.app_remove),
+                        getString(R.string.app_shortcut)
+                    )
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(data.name)
+                        .setItems(options) { _, index ->
+                            when (index) {
+                                0 -> {
+                                    showLoading()
+                                    viewModel.launchApk(data.packageName, userID, forceRestart = false)
+                                }
+                                1 -> {
+                                    showLoading()
+                                    viewModel.launchApk(data.packageName, userID, forceRestart = true)
+                                }
+                                2 -> {
+                                    val act = activity as? MainActivity ?: return@setItems
                                     ObbHelper.copyObbForApp(act, data.packageName, userID) {
                                         act.openObbFilePicker()
                                     }
                                 }
-
-                                R.id.app_shortcut -> {
-                                        ShortcutUtil.createShortcut(requireContext(), userID, data)
-                                    }
+                                3 -> stopApk(data)
+                                4 -> clearApk(data)
+                                5 -> {
+                                    if (data.isXpModule) toast(R.string.uninstall_module_toast)
+                                    else unInstallApk(data)
                                 }
-                                return@setOnMenuItemClickListener true
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error in menu item click: ${e.message}")
-                                return@setOnMenuItemClickListener false
+                                6 -> ShortcutUtil.createShortcut(requireContext(), userID, data)
                             }
                         }
-                        it.show()
-                    }
+                        .show()
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in long click: ${e.message}")
                 }
@@ -384,7 +349,7 @@ class AppsFragment : Fragment() {
             Log.e(TAG, "Error in setOnLongClick: ${e.message}")
         }
     }
-    
+
     private fun initData() {
         try {
             viewBinding.stateView.showLoading()

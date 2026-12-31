@@ -16,6 +16,8 @@ android {
         versionName rootProject.ext.versionName
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        def envKey = (System.getenv("MUNDO_SDK_KEY") ?: "").replace("\"", "\\\"")
+        buildConfigField "String", "MUNDO_SDK_KEY", "\"${envKey}\""
 
         
     }
@@ -47,6 +49,7 @@ android {
     }
     buildFeatures {
         viewBinding true
+        buildConfig true
     }
     kotlinOptions {
         jvmTarget = '21'

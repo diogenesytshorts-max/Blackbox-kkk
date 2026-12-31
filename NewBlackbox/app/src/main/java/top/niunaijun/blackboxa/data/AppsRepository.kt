@@ -436,9 +436,9 @@ class AppsRepository {
         }
     }
 
-    fun launchApk(packageName: String, userId: Int, launchLiveData: MutableLiveData<Boolean>) {
+    fun launchApk(packageName: String, userId: Int, launchLiveData: MutableLiveData<Boolean>, forceRestart: Boolean = false) {
         try {
-            val result = BlackBoxCore.get().launchApk(packageName, userId)
+            val result = BlackBoxCore.get().launchApk(packageName, userId, forceRestart)
             launchLiveData.postValue(result)
         } catch (e: Exception) {
             Log.e(TAG, "Error launching APK: ${e.message}")
